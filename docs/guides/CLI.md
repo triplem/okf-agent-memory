@@ -107,6 +107,10 @@ When searching with `--scope all`:
 2. **Shadowing**: A concept in a higher layer strictly shadows identical concept IDs in lower layers (e.g. local `decisions/auth` overrides `@bundle/decisions/auth` or `user:decisions/auth`).
 3. **Bundle Scope Isolation (`scopes` in `knowledge/index.md`)**: A bundle's root `index.md` frontmatter may declare `scopes: [project, vendor]` (or any non-empty subset of `project`, `vendor`, `user`, `system`) to restrict which memory layers are active for that workspace. Disabled scopes are skipped under `--scope all` and bare-ID `okf show` fallback, and rejected with an error if queried explicitly. Empty (`scopes: []`) or non-canonical values fail validation immediately.
 
+#### Search Language Profiles
+
+A bundle's root `index.md` frontmatter may declare `x-okf-memory-search-languages: [en, de]` to match other word forms in those languages. Supported codes are `en` and `de`. With profiles on, queries ignore filler words, compare words without their endings and with letter variants folded (German `ä = a`, `ß = ss`), and for German also match inside compound words (`Betrag` finds `Rechnungsbeträge`). A whole word or word beginning counts fully, another ending 0.75 and a compound match 0.5. Terms shorter than four letters still need an exact match. Each bundle uses its own setting; the vendor layer uses every language its bundles declare. Without the setting, results and scores are unchanged. Empty lists or unknown codes fail validation immediately.
+
 #### Governance Badges & Authority Ranking
 
 Search results display an explicit governance badge indicating the concept's operational authority over code modifications:

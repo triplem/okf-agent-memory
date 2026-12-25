@@ -62,6 +62,7 @@ type Bundle struct {
 	License         string              `json:"license,omitempty"`          // optional SPDX or path license from root index.md (§8.1)
 	Extra           map[string]any      `json:"extra,omitempty"`            // optional extension keys from root index.md (§8.1)
 	Scopes          []Scope             `json:"scopes,omitempty"`           // optional allowed memory scopes from root index.md
+	SearchLanguages []string            `json:"search_languages,omitempty"` // optional search language profiles from root index.md (x-okf-memory-search-languages)
 	Concepts        map[string]*Concept `json:"concepts"`                   // concept ID -> Concept
 	Indexes         map[string]string   `json:"indexes"`                    // relPath -> raw content
 	Assets          []string            `json:"assets,omitempty"`           // non-Markdown bundle-relative asset paths (§3.2)
@@ -274,12 +275,14 @@ type rootIndexMeta struct {
 	description string
 	license     string
 	scopes      []Scope
+	languages   []string
 	extra       map[string]any
 }
 
 // parseRootIndexFrontmatter extracts OKF bundle metadata (okf_version, title, description, license),
 // optional scopes configuration, and extension keys from root index.md (§8.1).
 // If 'scopes' is present, it must be a non-empty list containing only canonical scopes (project, vendor, user, system).
+// If x-okf-memory-search-languages is present, it must be a non-empty list of supported language codes.
 func parseRootIndexFrontmatter(fmText string) (rootIndexMeta, error) {
 	type fmBlock struct {
 		inline string
@@ -328,7 +331,7 @@ func parseRootIndexFrontmatter(fmText string) (rootIndexMeta, error) {
 			meta.description = parseOptionalScalar(blk.inline)
 		case "license":
 			meta.license = parseOptionalScalar(blk.inline)
-		case "scopes":
+		case "scopes", SearchLanguagesKey:
 			// Handled below with strict validation.
 		default:
 			if meta.extra == nil {
@@ -344,12 +347,20 @@ func parseRootIndexFrontmatter(fmText string) (rootIndexMeta, error) {
 		}
 	}
 
+	if langBlock, hasLangs := blocks[SearchLanguagesKey]; hasLangs {
+		langs, err := parseSearchLanguages(langBlock.inline, langBlock.lines)
+		if err != nil {
+			return rootIndexMeta{}, err
+		}
+		meta.languages = langs
+	}
+
 	scopesBlock, hasScopes := blocks["scopes"]
 	if !hasScopes {
 		return meta, nil
 	}
 
-	rawItems, err := parseStrictScopesList(scopesBlock.inline, scopesBlock.lines)
+	rawItems, err := parseStrictList("scopes", scopesBlock.inline, scopesBlock.lines)
 	if err != nil {
 		return rootIndexMeta{}, err
 	}
@@ -375,13 +386,15 @@ func parseRootIndexFrontmatter(fmText string) (rootIndexMeta, error) {
 	return meta, nil
 }
 
-func parseStrictScopesList(inline string, blockLines []string) ([]string, error) {
+// parseStrictList reads a root index.md list value (flow list, block list or single scalar)
+// and rejects malformed input. key names the field in error messages.
+func parseStrictList(key, inline string, blockLines []string) ([]string, error) {
 	var out []string
 	s := strings.TrimSpace(inline)
 	if s != "" {
 		if strings.HasPrefix(s, "[") {
 			if !strings.HasSuffix(s, "]") {
-				return nil, fmt.Errorf("invalid scopes in index.md: malformed flow list %q", inline)
+				return nil, fmt.Errorf("invalid %s in index.md: malformed flow list %q", key, inline)
 			}
 			inner := strings.TrimSpace(s[1 : len(s)-1])
 			if inner == "" {
@@ -390,7 +403,7 @@ func parseStrictScopesList(inline string, blockLines []string) ([]string, error)
 			for _, item := range splitFlowItems(inner) {
 				it := unquote(item)
 				if it == "" {
-					return nil, fmt.Errorf("invalid scopes in index.md: empty item in scopes list")
+					return nil, fmt.Errorf("invalid %s in index.md: empty item in %s list", key, key)
 				}
 				out = append(out, it)
 			}
@@ -406,11 +419,11 @@ func parseStrictScopesList(inline string, blockLines []string) ([]string, error)
 		}
 		after, ok := strings.CutPrefix(trimmed, "-")
 		if !ok {
-			return nil, fmt.Errorf("invalid scopes in index.md: unexpected block line %q", trimmed)
+			return nil, fmt.Errorf("invalid %s in index.md: unexpected block line %q", key, trimmed)
 		}
 		val := unquote(strings.TrimSpace(after))
 		if val == "" {
-			return nil, fmt.Errorf("invalid scopes in index.md: empty item in scopes list")
+			return nil, fmt.Errorf("invalid %s in index.md: empty item in %s list", key, key)
 		}
 		out = append(out, val)
 	}
@@ -518,6 +531,7 @@ func loadBundle(root string, trustedRoot bool) (*Bundle, error) {
 					b.License = meta.license
 					b.Extra = meta.extra
 					b.Scopes = meta.scopes
+					b.SearchLanguages = meta.languages
 				}
 			}
 			return nil

@@ -301,6 +301,8 @@ func SearchLayered(opts LayeredSearchOptions) ([]SearchResult, error) {
 					bundleID := filepath.ToSlash(rel)
 					vb, err := LoadBundle(p)
 					if err == nil {
+						// The vendor layer is one corpus, so it searches with every language its bundles declare.
+						compositeVendor.SearchLanguages = mergeSearchLanguages(compositeVendor.SearchLanguages, vb.SearchLanguages)
 						origin := fmt.Sprintf("@%s", bundleID)
 						for rawID, c := range vb.Concepts {
 							vendorRawIDs = append(vendorRawIDs, rawID)

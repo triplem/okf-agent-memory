@@ -248,6 +248,24 @@ scopes: [project, vendor]
 * Explicit queries targeting a disabled scope (e.g. `okf search --scope user` or `okf show user:secret`) are rejected with an error.
 * Empty (`scopes: []`) or non-canonical scope names fail bundle loading and validation immediately (fail-closed).
 
+#### Search Language Profiles (`x-okf-memory-search-languages` in `knowledge/index.md`)
+
+By default, search matches whole words and, from four letters on, word beginnings. Languages that change word endings or join words together need more: `Freigaben` should find `Freigabe`, and `Betrag` should find `Rechnungsbeträge`. A bundle can turn on language profiles in its root `index.md`:
+
+```yaml
+---
+okf_version: "0.3"
+x-okf-memory-search-languages: [en, de]
+---
+```
+
+* Supported codes: `en` (English) and `de` (German). Several profiles can be active at once.
+* A profile is a small table: filler words that queries ignore, word endings that are removed before comparing, letter variants that count as equal (German `ä = a`, `ß = ss`), and whether the language joins words into compounds (German only).
+* Ranking: a whole word or word beginning counts fully, the same word with another ending counts 0.75, and a match inside a compound word counts 0.5.
+* Terms shorter than four letters still need an exact match, so `ci` does not match `decision`.
+* Each bundle uses its own setting. The vendor layer is searched as one corpus, so it uses every language its bundles declare.
+* Without the setting, results and scores are unchanged. An empty list or an unknown code fails bundle loading and validation (fail-closed).
+
 ### 4. Bundle Quality Scorecards (OpenSSF-Style)
 
 Evaluate knowledge bundles across three weighted pillars to eliminate "reproducibly wrong" context without maintenance chores:

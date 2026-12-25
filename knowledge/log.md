@@ -1,3 +1,6 @@
+## 2026-12-25
+* **Creation** [2026-12-25T12:00:41Z]: Documented concept `architecture/search-language-profiles.md` (Optional Language Profiles for Search). — Add optional language profiles for search (#75)
+
 ## 2026-12-10
 * **Release**: Published version v0.9.2: aligned Homebrew formula, embedded agent skill assets, reference example bundles, README, guides, and security/alternatives docs with OKF v0.3, and bumped `golang.org/x/crypto` (`v0.61.0`) / `golang.org/x/sys` (`v0.51.0`).
 

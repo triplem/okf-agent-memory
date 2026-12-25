@@ -7,7 +7,6 @@ import (
 	"strings"
 	"time"
 	"unicode"
-	"unicode/utf8"
 )
 
 // SearchResult represents a scored concept match.
@@ -86,6 +85,11 @@ func (b *Bundle) SearchAdvanced(opts SearchOptions) ([]SearchResult, error) {
 		if _, err := parseFilterClauses(opts.Filter); err != nil {
 			return nil, err
 		}
+	}
+
+	profile, err := newSearchProfile(b.SearchLanguages)
+	if err != nil {
+		return nil, err
 	}
 
 	baseTime := opts.BaseTime
@@ -228,8 +232,13 @@ func (b *Bundle) SearchAdvanced(opts SearchOptions) ([]SearchResult, error) {
 		if len(qTokens) == 0 {
 			return []SearchResult{}, nil
 		}
+		qTokens = profile.dropFillerWords(qTokens)
 		if len(qTokens) > 50 {
 			qTokens = qTokens[:50]
+		}
+		qTerms := make([]queryTerm, len(qTokens))
+		for i, tok := range qTokens {
+			qTerms[i] = profile.queryTerm(tok)
 		}
 
 		N := float64(len(b.Concepts))
@@ -240,11 +249,11 @@ func (b *Bundle) SearchAdvanced(opts SearchOptions) ([]SearchResult, error) {
 		type parsedConceptTokens struct {
 			id          string
 			concept     *Concept
-			titleTokens []string
-			tagTokens   []string
-			descTokens  []string
-			idTokens    []string
-			bodyTokens  []string
+			titleTokens searchField
+			tagTokens   searchField
+			descTokens  searchField
+			idTokens    searchField
+			bodyTokens  searchField
 		}
 
 		conceptTokenList := make([]parsedConceptTokens, 0, len(b.Concepts))
@@ -252,49 +261,32 @@ func (b *Bundle) SearchAdvanced(opts SearchOptions) ([]SearchResult, error) {
 			conceptTokenList = append(conceptTokenList, parsedConceptTokens{
 				id:          id,
 				concept:     c,
-				titleTokens: tokenize(c.Title),
-				tagTokens:   tokenize(strings.Join(c.Tags, " ")),
-				descTokens:  tokenize(c.Description),
-				idTokens:    tokenize(c.ID),
-				bodyTokens:  tokenize(c.Body),
+				titleTokens: profile.field(c.Title),
+				tagTokens:   profile.field(strings.Join(c.Tags, " ")),
+				descTokens:  profile.field(c.Description),
+				idTokens:    profile.field(c.ID),
+				bodyTokens:  profile.field(c.Body),
 			})
 		}
 
-		tokenMatches := func(token, term string) bool {
-			if utf8.RuneCountInString(term) < 4 {
-				return token == term
-			}
-			return token == term || strings.HasPrefix(token, term)
-		}
-
-		countOccurrences := func(tokens []string, term string) float64 {
-			cnt := 0.0
-			for _, t := range tokens {
-				if tokenMatches(t, term) {
-					cnt++
-				}
-			}
-			return cnt
-		}
-
 		// Compute Document Frequency for each query term using identical tokenization and matching logic
-		df := make(map[string]float64, len(qTokens))
-		for _, term := range qTokens {
-			if _, exists := df[term]; exists {
+		df := make(map[string]float64, len(qTerms))
+		for _, term := range qTerms {
+			if _, exists := df[term.text]; exists {
 				continue
 			}
 			count := 0.0
 			for i := range conceptTokenList {
 				tc := &conceptTokenList[i]
-				if countOccurrences(tc.titleTokens, term) > 0 ||
-					countOccurrences(tc.tagTokens, term) > 0 ||
-					countOccurrences(tc.descTokens, term) > 0 ||
-					countOccurrences(tc.idTokens, term) > 0 ||
-					countOccurrences(tc.bodyTokens, term) > 0 {
+				if tc.titleTokens.count(term) > 0 ||
+					tc.tagTokens.count(term) > 0 ||
+					tc.descTokens.count(term) > 0 ||
+					tc.idTokens.count(term) > 0 ||
+					tc.bodyTokens.count(term) > 0 {
 					count++
 				}
 			}
-			df[term] = count
+			df[term.text] = count
 		}
 
 		var results []SearchResult
@@ -310,19 +302,19 @@ func (b *Bundle) SearchAdvanced(opts SearchOptions) ([]SearchResult, error) {
 			var matchedOn []string
 			hasMatch := false
 
-			for _, term := range qTokens {
-				docFreq := df[term]
+			for _, term := range qTerms {
+				docFreq := df[term.text]
 				if docFreq == 0 {
 					continue
 				}
 
 				idf := math.Log(1.0 + (N-docFreq+0.5)/(docFreq+0.5))
 
-				tfTitle := countOccurrences(tc.titleTokens, term)
-				tfTags := countOccurrences(tc.tagTokens, term)
-				tfDesc := countOccurrences(tc.descTokens, term)
-				tfID := countOccurrences(tc.idTokens, term)
-				tfBody := countOccurrences(tc.bodyTokens, term)
+				tfTitle := tc.titleTokens.count(term)
+				tfTags := tc.tagTokens.count(term)
+				tfDesc := tc.descTokens.count(term)
+				tfID := tc.idTokens.count(term)
+				tfBody := tc.bodyTokens.count(term)
 
 				termScore := 0.0
 				if tfTitle > 0 {
