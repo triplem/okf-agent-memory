@@ -1,6 +1,7 @@
 package okf
 
 import (
+	"fmt"
 	"math"
 	"path"
 	"sort"
@@ -68,6 +69,19 @@ type SearchOptions struct {
 	StaleWithin      time.Duration
 	BaseTime         time.Time
 	WithGitFreshness bool
+	// MinMatch is the minimum share (0 to 1) of distinct query words that a
+	// concept must contain to be returned by a text query. 0 keeps every hit.
+	// It only filters: scores and order stay the same, and concepts found
+	// through TargetPath are never removed.
+	MinMatch float64
+}
+
+// validateMinMatch rejects shares outside 0 to 1, including NaN.
+func validateMinMatch(v float64) error {
+	if math.IsNaN(v) || v < 0 || v > 1 {
+		return fmt.Errorf("invalid min_match %v (allowed: 0 to 1)", v)
+	}
+	return nil
 }
 
 // Search queries the bundle using in-memory BM25/TF-IDF token scoring over frontmatter and body.
@@ -86,6 +100,9 @@ func (b *Bundle) SearchAdvanced(opts SearchOptions) ([]SearchResult, error) {
 		if _, err := parseFilterClauses(opts.Filter); err != nil {
 			return nil, err
 		}
+	}
+	if err := validateMinMatch(opts.MinMatch); err != nil {
+		return nil, err
 	}
 
 	baseTime := opts.BaseTime
@@ -237,6 +254,17 @@ func (b *Bundle) SearchAdvanced(opts SearchOptions) ([]SearchResult, error) {
 			return []SearchResult{}, nil
 		}
 
+		// MinMatch counts distinct query words; a repeated word counts once.
+		firstOccurrence := make([]bool, len(qTokens))
+		seenTerms := make(map[string]bool, len(qTokens))
+		for i, term := range qTokens {
+			if !seenTerms[term] {
+				seenTerms[term] = true
+				firstOccurrence[i] = true
+			}
+		}
+		distinctTerms := float64(len(seenTerms))
+
 		type parsedConceptTokens struct {
 			id          string
 			concept     *Concept
@@ -309,8 +337,9 @@ func (b *Bundle) SearchAdvanced(opts SearchOptions) ([]SearchResult, error) {
 			score := 0.0
 			var matchedOn []string
 			hasMatch := false
+			matchedTerms := 0
 
-			for _, term := range qTokens {
+			for i, term := range qTokens {
 				docFreq := df[term]
 				if docFreq == 0 {
 					continue
@@ -349,7 +378,14 @@ func (b *Bundle) SearchAdvanced(opts SearchOptions) ([]SearchResult, error) {
 				if termScore > 0 {
 					hasMatch = true
 					score += termScore * idf
+					if firstOccurrence[i] {
+						matchedTerms++
+					}
 				}
+			}
+
+			if opts.MinMatch > 0 && float64(matchedTerms)/distinctTerms < opts.MinMatch {
+				continue
 			}
 
 			if hasMatch && score > 0 {

@@ -30,6 +30,12 @@
           "type": "integer",
           "description": "Maximum number of results (default 10)."
         },
+        "min_match": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 1,
+          "description": "Optional minimum share (0 to 1) of distinct query words a concept must contain, e.g. 0.5. Default 0 keeps every hit. Filters only: scores and order stay the same, and for_path results are never removed."
+        },
         "with_git_freshness": {
           "type": "boolean",
           "description": "When true, enrich staleness metadata from batched Git history (falls back cleanly to frontmatter outside Git)."

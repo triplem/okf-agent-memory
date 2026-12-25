@@ -134,6 +134,9 @@ This generates the standalone binary at `bin/okf`.
 # Search concepts via in-memory BM25 scoring
 ./bin/okf search "architecture layers" knowledge
 
+# Return only concepts that contain at least half of the query words (empty result instead of weak hits)
+./bin/okf search "jwt token rotation" knowledge --min-match 0.5
+
 # Discover constraints and active holds governing a specific source file before editing
 ./bin/okf search --for-path pkg/okf/types.go knowledge
 

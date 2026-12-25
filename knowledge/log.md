@@ -1,3 +1,6 @@
+## 2026-12-25
+* **Creation** [2026-12-25T12:33:10Z]: Documented concept `architecture/search-min-match.md` (Optional Minimum Share of Matching Query Words). — Add optional minimum share of matching query words (#76)
+
 ## 2026-12-10
 * **Release**: Published version v0.9.2: aligned Homebrew formula, embedded agent skill assets, reference example bundles, README, guides, and security/alternatives docs with OKF v0.3, and bumped `golang.org/x/crypto` (`v0.61.0`) / `golang.org/x/sys` (`v0.51.0`).
 

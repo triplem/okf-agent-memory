@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"flag"
 	"fmt"
+	"math"
 	"os"
 	"path/filepath"
 	"strings"
@@ -36,6 +37,8 @@ Flags:
   --stale-within <dur>   Filter concepts becoming stale within relative duration (e.g. '14d', '2w', '3m')
   --with-git-freshness   Enrich staleness metadata from batched Git history (falls back to frontmatter outside Git)
   --limit <N>            Maximum number of search results to return (default: 10)
+  --min-match <share>    Return only concepts that contain this share (0-1) of the distinct query words;
+                         filters text queries only, scores and order stay the same (default: 0)
   --json                 Output results as machine-readable JSON array with BM25 scores
 
 Examples:
@@ -45,6 +48,7 @@ Examples:
   okf search --stale-within 14d knowledge
   okf search --for-path pkg/auth/service.go knowledge --with-git-freshness --json
   okf search "database connection" --filter "status=stable" --limit 5
+  okf search "jwt token rotation" knowledge --min-match 0.5 --json
 `)
 }
 
@@ -90,6 +94,7 @@ func cmdSearch(args []string) {
 	filter := fs.String("filter", "", "Filter concepts by frontmatter key-value predicates")
 	staleWithinStr := fs.String("stale-within", "", "Filter concepts becoming stale within relative duration")
 	withGitFreshness := fs.Bool("with-git-freshness", false, "Enrich staleness metadata from Git history")
+	minMatch := fs.Float64("min-match", 0, "Minimum share (0-1) of distinct query words a concept must contain")
 	jsonOut := fs.Bool("json", false, "Output results as JSON")
 
 	var flagArgs []string
@@ -100,7 +105,7 @@ func cmdSearch(args []string) {
 		if strings.HasPrefix(arg, "-") {
 			flagArgs = append(flagArgs, arg)
 			name := strings.TrimLeft(arg, "-")
-			if (name == "limit" || name == "for-path" || name == "filter" || name == "stale-within" || name == "scope") && i+1 < len(args) && !strings.HasPrefix(args[i+1], "-") {
+			if (name == "limit" || name == "for-path" || name == "filter" || name == "stale-within" || name == "scope" || name == "min-match") && i+1 < len(args) && !strings.HasPrefix(args[i+1], "-") {
 				i++
 				flagArgs = append(flagArgs, args[i])
 			}
@@ -110,6 +115,12 @@ func cmdSearch(args []string) {
 	}
 
 	_ = fs.Parse(flagArgs)
+
+	if math.IsNaN(*minMatch) || *minMatch < 0 || *minMatch > 1 {
+		fmt.Fprintf(os.Stderr, "Error: invalid --min-match %v (allowed: 0 to 1)\n", *minMatch)
+		exitFunc(1)
+		return
+	}
 
 	targetScope := strings.ToLower(strings.TrimSpace(*scopeFlag))
 	switch targetScope {
@@ -150,7 +161,7 @@ func cmdSearch(args []string) {
 	}
 
 	if query == "" && *forPath == "" && *filter == "" && *staleWithinStr == "" {
-		fmt.Fprintln(os.Stderr, "Usage: okf search [query] [bundle] [--scope <all|project|vendor|user|system>] [--for-path <path>] [--filter <expr>] [--stale-within <duration>] [--with-git-freshness] [--limit N] [--json]")
+		fmt.Fprintln(os.Stderr, "Usage: okf search [query] [bundle] [--scope <all|project|vendor|user|system>] [--for-path <path>] [--filter <expr>] [--stale-within <duration>] [--with-git-freshness] [--limit N] [--min-match <share>] [--json]")
 		exitFunc(1)
 		return
 	}
@@ -173,6 +184,7 @@ func cmdSearch(args []string) {
 		Filter:           *filter,
 		StaleWithin:      staleWithin,
 		WithGitFreshness: *withGitFreshness,
+		MinMatch:         *minMatch,
 	}
 
 	results, err := okf.SearchLayered(okf.LayeredSearchOptions{
@@ -218,6 +230,9 @@ func cmdSearch(args []string) {
 		}
 		if *staleWithinStr != "" {
 			criteria = append(criteria, fmt.Sprintf("stale within %s", *staleWithinStr))
+		}
+		if *minMatch > 0 && query != "" && *forPath == "" {
+			criteria = append(criteria, fmt.Sprintf("min match %g", *minMatch))
 		}
 		fmt.Printf("No matching concepts found for %s%s\n", strings.Join(criteria, ", "), scopeSuffix)
 		return

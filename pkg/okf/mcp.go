@@ -484,6 +484,19 @@ func (s *mcpServer) handleToolCall(req jsonRPCRequest) {
 			}
 			withGitFreshness = v
 		}
+		minMatch := 0.0
+		if raw, exists := callParams.Arguments["min_match"]; exists && raw != nil {
+			v, ok := raw.(float64)
+			if !ok {
+				s.sendToolResult(req.ID, "Invalid arguments: argument 'min_match' must be a number", nil, true)
+				return
+			}
+			if err := validateMinMatch(v); err != nil {
+				s.sendToolResult(req.ID, fmt.Sprintf("Invalid arguments: %v", err), nil, true)
+				return
+			}
+			minMatch = v
+		}
 
 		vendorRoot := filepath.Join(".okf", "vendor")
 		if s.rootDir != "" {
@@ -506,6 +519,7 @@ func (s *mcpServer) handleToolCall(req jsonRPCRequest) {
 				Filter:           filter,
 				StaleWithin:      staleWithin,
 				WithGitFreshness: withGitFreshness,
+				MinMatch:         minMatch,
 			},
 		})
 		if err != nil {

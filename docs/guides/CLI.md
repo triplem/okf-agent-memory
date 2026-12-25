@@ -73,6 +73,7 @@ okf search [query] [bundle-path] \
   [--stale-within <duration>] \
   [--with-git-freshness] \
   [--limit <N>] \
+  [--min-match <share>] \
   [--json]
 ```
 
@@ -97,6 +98,7 @@ okf search [query] [bundle-path] \
   * `--stale-within <duration>`: Filters concepts that are already stale or will expire within relative horizon (e.g. `14d`, `2w`, `3m`).
   * `--with-git-freshness`: Enriches each result's computed `staleness` object (`last_touched_at`, `commit`, `provider: "git"`) using a single batched `git log` over the bundle directory. Without this flag, `staleness` is derived cheaply from frontmatter `generated.at` (or file mtime) with `provider: "frontmatter"` and zero subprocess forks. Falls back cleanly to frontmatter outside Git.
   * `--limit <N>` (default: `10`): Maximum results to return.
+  * `--min-match <share>` (default: `0`): Returns only concepts that contain at least this share (0 to 1) of the distinct query words, so a search with no good answer returns nothing instead of weak hits. A repeated query word counts once, and a word matches by the same rule as the ranking (exact match, or a word beginning from four letters on). The option only filters: scores and order stay the same. It applies to text queries, also when combined with `--filter` or `--stale-within`, but never removes concepts found through `--for-path`. Values outside 0 to 1 exit with code 1.
   * `--json`: Outputs machine-readable JSON array of matching concepts with governance tiers, computed `trust_tier`, `staleness`, and matched fields.
 
 #### Multi-Scope Priority Ranking & Shadowing
@@ -321,7 +323,7 @@ okf mcp [bundle-path]
 
 | Tool Name | Parameters | Description |
 | :--- | :--- | :--- |
-| `okf_search` | `query` (string, opt), `for_path` (string, opt), `limit` (int) | Query memory corpus via BM25 ranking, or find concepts governing a file via `code_refs`. |
+| `okf_search` | `query` (string, opt), `for_path` (string, opt), `limit` (int), `min_match` (number 0-1, opt) | Query memory corpus via BM25 ranking, or find concepts governing a file via `code_refs`. |
 | `okf_show` | `concept_id` (string) | Fetch concept frontmatter, body, and graph links. |
 | `okf_changes` | `since` (string), `until` (string, opt), `limit` (int, opt), `bundle` (string, opt) | Query concepts created, updated, related, deprecated, or deleted in a time range. |
 | `okf_create` | `concept_id`, `type`, `title`, `description`, `body`, `status`, `tags`, `stale_after`, `change_note` | Create concept with automatic index & log bookkeeping; status defaults to `stable`. |

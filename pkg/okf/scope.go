@@ -224,6 +224,10 @@ func SearchLayered(opts LayeredSearchOptions) ([]SearchResult, error) {
 	default:
 		return nil, fmt.Errorf("invalid scope %q (allowed: all, project, vendor, user, system)", opts.Scope)
 	}
+	// Checked here as well, because the user and system layers drop their search errors.
+	if err := validateMinMatch(opts.SearchOpts.MinMatch); err != nil {
+		return nil, err
+	}
 
 	bDir := opts.BundleDir
 	if bDir == "" {
